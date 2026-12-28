@@ -26,6 +26,7 @@ import { backorderDays } from './stock-shortage';
 import { ShippingQuoteService } from 'src/shipping/shipping-quote.service';
 import { withItemAlias, withOrderAlias } from './order-response';
 import { currentSellPrice } from 'src/product-details/sell-price';
+import { assertDeliverable } from './delivery-limit';
 
 type SellPrice = Parameters<typeof currentSellPrice>[0] extends (infer T)[] | undefined ? T : never;
 
@@ -217,6 +218,8 @@ export class CheckoutService {
     invoice: InvoiceSnapshot | null,
     actorId: number | null = accountUserId,
   ) {
+    if (shipping) await assertDeliverable(m, shipping);
+
     const variantIds = [...new Set(dto.items.map((item) => Number(item.variantId)))];
     const variants = await m.getRepository(ProductVariant).find({
       where: { productDetailId: In(variantIds) },

@@ -15,6 +15,7 @@ import { PaymentMethod } from './dto/checkout.dto';
 import type { CheckoutDto } from './dto/checkout.dto';
 import { Order } from './entities/order.entity';
 import { OrderItem } from './entities/order-item.entity';
+import { Setting } from 'src/settings/entities/setting-email.entity';
 
 const address = {
   full_name: 'Nguyễn An',
@@ -57,6 +58,7 @@ describe('CheckoutService', () => {
         rows.map((r, i) => Object.assign(r, { id: i + 1 })),
       ),
     },
+    settings: { findOneBy: jest.fn(async (): Promise<unknown> => null) },
     customerRows: { findOneBy: jest.fn(async () => guest) },
     // Promotion + CustomerSale (khách không có sale giới thiệu).
     promotions: { findOne: jest.fn(), save: jest.fn(), findOneBy: jest.fn(async () => null) },
@@ -72,7 +74,9 @@ describe('CheckoutService', () => {
             ? repos.items
             : entity === Customer
               ? repos.customerRows
-              : repos.promotions,
+              : entity === Setting
+                ? repos.settings
+                : repos.promotions,
   } as unknown as EntityManager;
 
   const customers = {
@@ -294,6 +298,14 @@ describe('CheckoutService', () => {
   it('does not request an invoice by default', async () => {
     await service.checkout(dto());
     expect(taxInformation.resolveForOrder).toHaveBeenCalledWith(manager, 5, undefined, null, false);
+  });
+
+  it('does not create an order outside the delivery area, for customers and sales', async () => {
+    const outside = { value: '{"city":"Hà Nội"}' };
+    repos.settings.findOneBy.mockResolvedValueOnce(outside).mockResolvedValueOnce(outside);
+    await expect(service.checkout(dto())).rejects.toThrow('chỉ giao hàng tại Hà Nội');
+    await expect(service.checkoutBySale(25, 5, dto())).rejects.toThrow('chỉ giao hàng tại Hà Nội');
+    expect(repos.orders.save).not.toHaveBeenCalled();
   });
 
   describe('client prices', () => {
