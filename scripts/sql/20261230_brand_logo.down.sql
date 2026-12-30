@@ -1,0 +1,3 @@
+BEGIN;
+ALTER TABLE public.brands DROP COLUMN IF EXISTS logo_url;
+COMMIT;

@@ -11,4 +11,8 @@ export class Brand extends AppBaseEntity {
   /** 1 = hiện, 0 = ẩn khỏi bộ lọc. */
   @Column({ name: 'status', type: 'smallint', default: 1 })
   status: number;
+
+  /** /uploads/...; null = chưa có logo (cửa hàng hiện tên). */
+  @Column({ name: 'logo_url', type: 'varchar', length: 255, nullable: true })
+  logoUrl: string | null;
 }
