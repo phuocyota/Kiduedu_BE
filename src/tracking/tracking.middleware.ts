@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PageView } from './entities/page-view.entity';
 import type { RequestUser } from '../common/auth/auth-request';
+import { skipPageView } from './tracking.rules';
 
 /** Middleware chạy trước guard nên req.user thường chưa có; giữ nguyên cách đọc `user.id` cũ. */
 type TrackedUser = RequestUser & { id?: number };
@@ -16,6 +17,8 @@ export class TrackingMiddleware implements NestMiddleware {
   ) {}
 
   async use(req: Request, res: Response, next: NextFunction) {
+    // Click / lượt ở lại của trang bán hàng đã ghi vào bảng riêng.
+    if (skipPageView(req.method, req.originalUrl)) return next();
     const user: TrackedUser | undefined = req.user;
     const cookies = req.cookies as Record<string, string | undefined> | undefined;
     try {
