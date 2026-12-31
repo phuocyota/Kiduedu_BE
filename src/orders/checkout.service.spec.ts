@@ -10,6 +10,7 @@ import type { EmailQueueService } from 'src/email/email.queue.service';
 import type { PaymentMethodsService } from 'src/payment-methods/payment-methods.service';
 import { ProductVariant } from 'src/product-variant/entities/product-variant.entity';
 import { Promotion } from 'src/promotions/entities/promotion.entity';
+import { maskName } from 'src/common/mask-name';
 import { CheckoutService, currentSellPrice } from './checkout.service';
 import { PaymentMethod } from './dto/checkout.dto';
 import type { CheckoutDto } from './dto/checkout.dto';
@@ -88,6 +89,7 @@ describe('CheckoutService', () => {
       return s;
     }),
     findOrCreateByPhone: jest.fn(async () => guest),
+    findOrCreateGuest: jest.fn(async () => guest),
     findGuestByPhone: jest.fn(async () => guest),
     forUser: jest.fn(async () =>
       Object.assign(new Customer(), { id: 9, userId: 4, phone: '0900000000', email: 'a@b.c' }),
@@ -134,7 +136,7 @@ describe('CheckoutService', () => {
       dto({ email: 'guest_1@noemail.local', username: 'Nguyễn An' }),
     );
 
-    expect(customers.findOrCreateByPhone).toHaveBeenCalledWith(
+    expect(customers.findOrCreateGuest).toHaveBeenCalledWith(
       manager,
       expect.objectContaining({ phone: '0912345678', fullName: 'Nguyễn An', source: 'guest' }),
     );
@@ -165,7 +167,12 @@ describe('CheckoutService', () => {
         totalAmount: 100_000,
       }),
     ]);
-    expect(result.customer).toMatchObject({ id: 5, hasAccount: false });
+    expect(result.customer).toMatchObject({
+      id: 5,
+      hasAccount: false,
+      fullName: maskName('Nguyễn An'),
+    });
+    expect(customers.findOrCreateByPhone).not.toHaveBeenCalled();
     expect(emails.addOrderSuccessNotifyJob).not.toHaveBeenCalled();
   });
 
@@ -263,7 +270,7 @@ describe('CheckoutService', () => {
         businessEmail: 'kt@kido.vn',
       }),
     );
-    expect(customers.findOrCreateByPhone).toHaveBeenCalledWith(
+    expect(customers.findOrCreateGuest).toHaveBeenCalledWith(
       manager,
       expect.objectContaining({ customerType: 'business' }),
     );
@@ -289,7 +296,7 @@ describe('CheckoutService', () => {
     const invoice = { name: 'Công ty Kido', taxCode: '0101234567', address: '1 Lê Lợi, Q.1' };
     await service.checkout(dto({ invoice }));
     expect(taxInformation.resolveForOrder).toHaveBeenCalledWith(manager, 5, invoice, null, false);
-    expect(customers.findOrCreateByPhone).toHaveBeenCalledWith(
+    expect(customers.findOrCreateGuest).toHaveBeenCalledWith(
       manager,
       expect.objectContaining({ customerType: 'business' }),
     );
@@ -306,6 +313,16 @@ describe('CheckoutService', () => {
     await expect(service.checkout(dto())).rejects.toThrow('chỉ giao hàng tại Hà Nội');
     await expect(service.checkoutBySale(25, 5, dto())).rejects.toThrow('chỉ giao hàng tại Hà Nội');
     expect(repos.orders.save).not.toHaveBeenCalled();
+  });
+
+  it('lets an admin order for an account customer by phone', async () => {
+    const result = await service.checkout(dto(), undefined, { allowCustomPrice: true });
+    expect(customers.findOrCreateByPhone).toHaveBeenCalledWith(
+      manager,
+      expect.objectContaining({ phone: '0912345678' }),
+    );
+    expect(customers.findOrCreateGuest).not.toHaveBeenCalled();
+    expect(result.customer.fullName).toBe('Nguyễn An');
   });
 
   describe('client prices', () => {

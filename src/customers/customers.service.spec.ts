@@ -137,6 +137,36 @@ describe('CustomersService (domain)', () => {
     expect(customers.rows).toHaveLength(1);
   });
 
+  it('keeps a guest order out of the account that owns the phone', async () => {
+    const { customers, manager, service } = setup([
+      { phone: '0912345678', fullName: 'Chủ tài khoản', email: null, userId: 3 },
+    ]);
+    const guest = await service.findOrCreateGuest(manager, {
+      phone: '0912345678',
+      fullName: 'Người lạ',
+      email: 'la@example.com',
+      customerType: CustomerType.BUSINESS,
+    });
+    expect(guest).toMatchObject({
+      phone: null,
+      fullName: 'Người lạ',
+      email: 'la@example.com',
+      userId: null,
+      source: 'guest',
+    });
+    expect(customers.rows).toHaveLength(2);
+    expect(customers.rows[0]).toMatchObject({ fullName: 'Chủ tài khoản', email: null, userId: 3 });
+    expect(customers.rows[0].customerType).not.toBe('business');
+  });
+
+  it('still reuses the guest profile when the phone has no account', async () => {
+    const { customers, manager, service } = setup([{ phone: '0912345678', fullName: 'An' }]);
+    await expect(
+      service.findOrCreateGuest(manager, { phone: '0912345678', fullName: 'An' }),
+    ).resolves.toMatchObject({ id: 1 });
+    expect(customers.rows).toHaveLength(1);
+  });
+
   it('upgrades a profile to business when ordering as a business', async () => {
     const { manager, service } = setup([{ phone: '0912345678', fullName: 'An' }]);
     await expect(

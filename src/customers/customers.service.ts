@@ -338,6 +338,30 @@ export class CustomersService {
   }
 
   /**
+   * Hồ sơ cho người đặt không đăng nhập. SĐT chưa được xác minh nên nếu nó thuộc một tài khoản thì
+   * không dùng hồ sơ đó (đơn, sổ địa chỉ, email là của chủ tài khoản) mà tạo hồ sơ vãng lai riêng,
+   * để trống phone vì phone là duy nhất; SĐT người đặt nhập vẫn nằm trên đơn và sổ địa chỉ.
+   */
+  async findOrCreateGuest(m: EntityManager, input: CustomerInput): Promise<Customer> {
+    await this.lockPhone(m, input.phone);
+    const existing = await this.findByPhone(m, input.phone);
+    if (!existing || existing.userId === null) return this.findOrCreateByPhone(m, input);
+
+    const repo = m.getRepository(Customer);
+    return repo.save(
+      repo.create({
+        phone: null,
+        fullName: clean(input.fullName) ?? input.phone,
+        email: isPlaceholderEmail(input.email) ? null : clean(input.email)!.toLowerCase(),
+        customerType: input.customerType ?? CustomerType.INDIVIDUAL,
+        dateOfBirth: clean(input.dateOfBirth),
+        source: 'guest',
+        userId: null,
+      }),
+    );
+  }
+
+  /**
    * Hồ sơ của một tài khoản. Chưa có thì: gắn vào hồ sơ vãng lai cùng SĐT (gộp), hoặc tạo mới.
    */
   async forUser(m: EntityManager, userId: number): Promise<Customer> {

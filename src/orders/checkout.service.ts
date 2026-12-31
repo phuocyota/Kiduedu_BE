@@ -12,6 +12,7 @@ import { ProductVariant } from 'src/product-variant/entities/product-variant.ent
 import { Promotion } from 'src/promotions/entities/promotion.entity';
 import { allocateDiscount, computeDiscount, PromotionLine } from 'src/promotions/promotion-rules';
 import { loadAncestorIds } from 'src/categories/category-tree';
+import { maskName } from 'src/common/mask-name';
 import { CheckoutDto } from './dto/checkout.dto';
 import { Order } from './entities/order.entity';
 import { CustomerSale } from 'src/customers/entities/customer-sale.entity';
@@ -50,7 +51,8 @@ export class CheckoutService {
 
   /**
    * allowCustomPrice: chỉ admin (đã xác thực) được dùng pricePerUnit gửi lên; mọi người khác luôn trả giá
-   * bán hiện hành — không tin giá từ trình duyệt.
+   * bán hiện hành — không tin giá từ trình duyệt. Admin lên đơn hộ cũng là trường hợp duy nhất được gắn
+   * đơn vào hồ sơ đã có tài khoản chỉ bằng SĐT.
    */
   async checkout(
     dto: CheckoutDto,
@@ -64,7 +66,7 @@ export class CheckoutService {
     if (!allowCustomPrice) dto = withoutClientPrices(dto);
 
     const result = await this.db.transaction(async (m) => {
-      const customer = await this.resolveCustomer(m, dto, accountUserId);
+      const customer = await this.resolveCustomer(m, dto, accountUserId, allowCustomPrice);
       const shippingAddress = await this.addresses.resolveOrderAddress(
         m,
         customer.id,
@@ -90,7 +92,11 @@ export class CheckoutService {
       return { customer, order, items };
     });
 
-    return this.finish(result);
+    const response = await this.finish(result);
+    if (accountUserId !== undefined || allowCustomPrice) return response;
+    // Người đặt không đăng nhập: tên trong hồ sơ cũ có thể không phải của họ → che như /customers/lookup.
+    const fullName = maskName(response.customer.fullName);
+    return { ...response, customer: { ...response.customer, fullName } };
   }
 
   /**
@@ -174,7 +180,12 @@ export class CheckoutService {
     };
   }
 
-  private async resolveCustomer(m: EntityManager, dto: CheckoutDto, accountUserId?: number) {
+  private async resolveCustomer(
+    m: EntityManager,
+    dto: CheckoutDto,
+    accountUserId: number | undefined,
+    byAdmin: boolean,
+  ) {
     const business =
       dto.customerType === CustomerType.BUSINESS ||
       (!!dto.invoice &&
@@ -206,7 +217,10 @@ export class CheckoutService {
 
     if (!dto.address) throw new BadRequestException('Vui lòng nhập địa chỉ giao hàng');
     const phone = this.customers.requirePhone(dto.guestPhone ?? dto.address.phone_number);
-    return this.customers.findOrCreateByPhone(m, { ...profile, phone, source: 'guest' });
+    const input = { ...profile, phone, source: 'guest' as const };
+    return byAdmin
+      ? this.customers.findOrCreateByPhone(m, input)
+      : this.customers.findOrCreateGuest(m, input);
   }
 
   private async createOrder(
