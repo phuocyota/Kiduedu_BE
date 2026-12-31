@@ -1,3 +1,4 @@
+import type { OrderDetailDto, PublicOrderDto } from './dto/order-response.dto';
 import type { Order } from './entities/order.entity';
 import type { OrderItem } from './entities/order-item.entity';
 
@@ -19,11 +20,15 @@ export function withOrderAlias<T extends Pick<Order, 'id'> & { items?: Pick<Orde
   };
 }
 
+export function orderDetailView(order: Order): OrderDetailDto {
+  return { ...order, orderId: order.id, items: order.items.map(withItemAlias) };
+}
+
 /**
  * Đơn cho API công khai (trang kết quả thanh toán → hoá đơn). Mã đơn là số tăng dần, đoán được,
  * nên che tên / SĐT, chỉ trả khu vực giao và không trả tài khoản, hồ sơ khách, thông tin hoá đơn VAT.
  */
-export function publicOrderView(order: Order) {
+export function publicOrderView(order: Order): PublicOrderDto {
   const lastWord = order.recipientName?.trim().split(/\s+/).pop();
   return {
     id: order.id,

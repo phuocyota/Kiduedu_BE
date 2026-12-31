@@ -4,6 +4,19 @@ import { Repository, DataSource, EntityManager } from 'typeorm';
 
 import { Order, legacyShippingAddress } from './entities/order.entity';
 import type { ConfirmOrderItemDto } from './dto/confirm-order.dto';
+import type {
+  AvailableBatchDto,
+  ConfirmOrderResponseDto,
+  OrderInvoiceViewDto,
+  OrderListResponseDto,
+  OrderOverviewDto,
+  OrderStatusCountDto,
+  PaymentMethodCountDto,
+  PriceChartPointDto,
+  ProfitByProductDto,
+  RevenueByDateDto,
+  ShortageDto,
+} from './dto/order-response.dto';
 import { OrderItem } from './entities/order-item.entity';
 import { OrderStatus } from './order-status.enum';
 import { canTransition } from './order-transition.rule';
@@ -23,10 +36,6 @@ interface BatchStockRow {
   unit_cost: string | number;
   remaining_quantity: number;
   warehouse_id: number | null;
-}
-
-export interface AvailableBatchRow extends BatchStockRow {
-  warehouse_name: string | null;
 }
 
 /** Giá vốn ('cost' trong product_detail_prices) có hiệu lực tại ngày đặt của đơn o, dòng oi. */
@@ -268,7 +277,7 @@ export class OrdersService {
       maxTotal?: number;
       q?: string;
     },
-  ) {
+  ): Promise<OrderListResponseDto> {
     const qb = this.ordersRepo
       .createQueryBuilder('o')
       .leftJoin('o.user', 'u')
@@ -482,11 +491,11 @@ export class OrdersService {
     });
   }
 
-  shortages() {
+  shortages(): Promise<ShortageDto[]> {
     return listShortages(this.dataSource);
   }
 
-  async getOverview() {
+  async getOverview(): Promise<OrderOverviewDto> {
     const result = await this.ordersRepo
       .createQueryBuilder('o')
       .select([
@@ -514,7 +523,7 @@ export class OrdersService {
     };
   }
 
-  async revenueByDate(from?: string, to?: string) {
+  async revenueByDate(from?: string, to?: string): Promise<RevenueByDateDto[]> {
     return this.ordersRepo
       .createQueryBuilder('o')
 
@@ -538,10 +547,8 @@ export class OrdersService {
    * Giá bán / giá vốn trung bình theo ngày. Giá vốn = giá 'cost' trong product_detail_prices
    * có hiệu lực tại thời điểm đặt đơn (không lưu trong order_items).
    */
-  async priceChart(from?: string, to?: string) {
-    return this.dataSource.query<
-      { date: string; avgSellPrice: string | null; avgCostPrice: string | null }[]
-    >(
+  async priceChart(from?: string, to?: string): Promise<PriceChartPointDto[]> {
+    return this.dataSource.query(
       `SELECT DATE(o.order_date) AS date,
               AVG(oi.price_per_unit) AS "avgSellPrice",
               AVG(cost.price) AS "avgCostPrice"
@@ -557,17 +564,8 @@ export class OrdersService {
   }
 
   /** Lợi nhuận theo sản phẩm = thành tiền dòng (đã trừ giảm giá) - số lượng × giá vốn tại ngày đặt. */
-  async profitByProduct(from?: string, to?: string) {
-    return this.dataSource.query<
-      {
-        productId: number;
-        product: string;
-        sold: string;
-        revenue: string;
-        cost: string;
-        profit: string;
-      }[]
-    >(
+  async profitByProduct(from?: string, to?: string): Promise<ProfitByProductDto[]> {
+    return this.dataSource.query(
       `SELECT p.product_id AS "productId",
               p.product_name AS product,
               SUM(oi.quantity) AS sold,
@@ -587,7 +585,7 @@ export class OrdersService {
       [from || null, to || null],
     );
   }
-  async orderByStatus() {
+  async orderByStatus(): Promise<OrderStatusCountDto[]> {
     return this.ordersRepo
       .createQueryBuilder('o')
       .select('o.status', 'status')
@@ -595,7 +593,7 @@ export class OrdersService {
       .groupBy('o.status')
       .getRawMany();
   }
-  async paymentMethodStats() {
+  async paymentMethodStats(): Promise<PaymentMethodCountDto[]> {
     return this.ordersRepo
       .createQueryBuilder('o')
       .select('o.paymentMethod', 'method')
@@ -603,7 +601,10 @@ export class OrdersService {
       .groupBy('o.paymentMethod')
       .getRawMany();
   }
-  async confirmOrder(orderId: number, items: ConfirmOrderItemDto[]) {
+  async confirmOrder(
+    orderId: number,
+    items: ConfirmOrderItemDto[],
+  ): Promise<ConfirmOrderResponseDto> {
     if (this.platform.enabled) return this.platform.confirmOrder(orderId, items);
     if (!Array.isArray(items) || items.length === 0) {
       throw new BadRequestException('Chọn lô cho các sản phẩm trong đơn hàng.');
@@ -789,11 +790,9 @@ export class OrdersService {
       };
     });
   }
-  async getAvailableBatches(
-    variantId: number,
-  ): Promise<(AvailableBatchRow | Record<string, unknown>)[]> {
+  async getAvailableBatches(variantId: number): Promise<AvailableBatchDto[]> {
     if (this.platform.enabled) return this.platform.availableBatches(variantId);
-    return this.dataSource.query<AvailableBatchRow[]>(
+    return this.dataSource.query(
       `
       SELECT b.batch_id, b.unit_cost, b.remaining_quantity, receipt.warehouse_id, warehouse.warehouse_name
       FROM inventory_batches b
@@ -820,7 +819,7 @@ export function invoiceOf(
     | 'invoiceEmail'
     | 'invoiceBuyerName'
   >,
-) {
+): OrderInvoiceViewDto | null {
   if (!o.invoiceName) return null;
   return {
     taxInformationId: o.taxInformationId,

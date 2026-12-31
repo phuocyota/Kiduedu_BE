@@ -30,13 +30,31 @@ import { OrdersService } from './orders.service';
 import { Public } from '../auth/public.decorator';
 import { CheckoutDto } from './dto/checkout.dto';
 import { CheckoutService } from './checkout.service';
-import { publicOrderView, withOrderAlias } from './order-response';
+import { publicOrderView, orderDetailView } from './order-response';
 import type { MaybeAuthRequest } from 'src/common/auth/auth-request';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import type { Request } from 'express';
 import { GetOrdersQueryDto } from './dto/get-orders-query.dto';
 import { OrderRangeQueryDto } from './dto/order-range-query.dto';
 import { ConfirmOrderDto } from './dto/confirm-order.dto';
+import type { CheckoutResponseDto } from './dto/checkout-response.dto';
+import type {
+  AvailableBatchDto,
+  ConfirmOrderResponseDto,
+  MessageDto,
+  OrderDetailDto,
+  OrderListResponseDto,
+  OrderOverviewDto,
+  OrderPaymentStatusDto,
+  OrderStatusCountDto,
+  PaymentMethodCountDto,
+  PriceChartResponseDto,
+  ProfitByProductDto,
+  PublicOrderDto,
+  RevenueByDateDto,
+  ShortageDto,
+  VendingOrderDto,
+} from './dto/order-response.dto';
 
 import { TcnVendingService } from '../tcn-vending/tcn-vending.service';
 
@@ -50,20 +68,20 @@ export class OrdersController {
   @UseGuards(JwtAuthGuard, PermissionGuard)
   @Permissions('order.read')
   @Get('overview')
-  getOverview() {
+  getOverview(): Promise<OrderOverviewDto> {
     return this.ordersService.getOverview();
   }
 
   @UseGuards(JwtAuthGuard, PermissionGuard)
   @Permissions('order.read')
   @Get('revenue')
-  getRevenue(@Query() { from, to }: OrderRangeQueryDto) {
+  getRevenue(@Query() { from, to }: OrderRangeQueryDto): Promise<RevenueByDateDto[]> {
     return this.ordersService.revenueByDate(from, to);
   }
   @UseGuards(JwtAuthGuard, PermissionGuard)
   @Permissions('order.read')
   @Get('price-chart')
-  async getPriceChart(@Query() { from, to }: OrderRangeQueryDto) {
+  async getPriceChart(@Query() { from, to }: OrderRangeQueryDto): Promise<PriceChartResponseDto> {
     const data = await this.ordersService.priceChart(from, to);
 
     return {
@@ -74,26 +92,29 @@ export class OrdersController {
   @UseGuards(JwtAuthGuard, PermissionGuard)
   @Permissions('order.read')
   @Get('profit-by-product')
-  getProfitByProduct(@Query() { from, to }: OrderRangeQueryDto) {
+  getProfitByProduct(@Query() { from, to }: OrderRangeQueryDto): Promise<ProfitByProductDto[]> {
     return this.ordersService.profitByProduct(from, to);
   }
   @UseGuards(JwtAuthGuard, PermissionGuard)
   @Permissions('order.read')
   @Get('status')
-  getStatusStatistics() {
+  getStatusStatistics(): Promise<OrderStatusCountDto[]> {
     return this.ordersService.orderByStatus();
   }
 
   @UseGuards(JwtAuthGuard, PermissionGuard)
   @Permissions('order.read')
   @Get('payment-method')
-  getPaymentMethod() {
+  getPaymentMethod(): Promise<PaymentMethodCountDto[]> {
     return this.ordersService.paymentMethodStats();
   }
   @Public()
   @UseGuards(OptionalJwtAuthGuard)
   @Post()
-  create(@Body() body: CheckoutDto, @Req() req: { user?: CheckoutPrincipal }) {
+  create(
+    @Body() body: CheckoutDto,
+    @Req() req: { user?: CheckoutPrincipal },
+  ): Promise<CheckoutResponseDto> {
     return this.checkoutService.checkout(
       body,
       checkoutCustomerId(req.user),
@@ -104,7 +125,7 @@ export class OrdersController {
   @UseGuards(JwtAuthGuard, PermissionGuard)
   @Permissions('order.read')
   @Get()
-  async getOrders(@Query() query: GetOrdersQueryDto) {
+  async getOrders(@Query() query: GetOrdersQueryDto): Promise<OrderListResponseDto> {
     const result = await this.ordersService.findAllPaginated(query.page, query.limit, {
       status: query.status,
       paymentStatus: query.payment_status,
@@ -126,7 +147,7 @@ export class OrdersController {
   @UseGuards(JwtAuthGuard, PermissionGuard)
   @Permissions('inventory.read')
   @Get('shortages')
-  getShortages() {
+  getShortages(): Promise<ShortageDto[]> {
     return this.ordersService.shortages();
   }
 
@@ -138,7 +159,7 @@ export class OrdersController {
     @Param('id', ParseIntPipe) id: number,
     @Req() req: MaybeAuthRequest,
     @Headers('authorization') auth?: string,
-  ) {
+  ): Promise<OrderDetailDto | VendingOrderDto> {
     const vending = await this.vending.byId(id);
     if (vending) {
       this.vending.authorize(auth);
@@ -147,13 +168,13 @@ export class OrdersController {
     if (!req.user) throw new UnauthorizedException();
     if (!req.user.permissions?.includes('order.read'))
       throw new ForbiddenException('Thiếu quyền thao tác');
-    return withOrderAlias(await this.ordersService.findOne(id));
+    return orderDetailView(await this.ordersService.findOne(id));
   }
 
   // ====== 🔥 API CHO MOMO (orderCode dạng: 186_1766...) ======
   @Public()
   @Get('by-code/:code')
-  async findByCode(@Param('code') code: string) {
+  async findByCode(@Param('code') code: string): Promise<PublicOrderDto> {
     // code = "186_1766396065561"
     const realOrderId = Number(code.split('_')[0]);
 
@@ -177,8 +198,8 @@ export class OrdersController {
     @Param('id', ParseIntPipe) id: number,
     @Body() body: UpdateOrderStatusDto,
     @Req() req: Request,
-  ) {
-    return withOrderAlias(
+  ): Promise<OrderDetailDto> {
+    return orderDetailView(
       await this.ordersService.updateStatus(id, body.status, body.adminId, req),
     );
   }
@@ -186,14 +207,14 @@ export class OrdersController {
   @UseGuards(JwtAuthGuard, PermissionGuard)
   @Permissions('order.delete')
   @Delete(':id')
-  async remove(@Param('id', ParseIntPipe) id: number): Promise<{ message: string }> {
+  async remove(@Param('id', ParseIntPipe) id: number): Promise<MessageDto> {
     await this.ordersService.remove(id);
     return { message: 'Order deleted successfully' };
   }
 
   @Public()
   @Get(':id/status')
-  async getStatus(@Param('id', ParseIntPipe) id: number) {
+  async getStatus(@Param('id', ParseIntPipe) id: number): Promise<OrderPaymentStatusDto> {
     const vending = await this.vending.byId(id);
     if (vending) return { id, orderId: id, paymentStatus: vending.payment_status };
     const order = await this.ordersService.findOne(id);
@@ -211,13 +232,16 @@ export class OrdersController {
   @UseGuards(JwtAuthGuard, PermissionGuard)
   @Permissions('order.update')
   @Post('confirm/:id')
-  async confirmOrder(@Param('id', ParseIntPipe) id: number, @Body() body: ConfirmOrderDto) {
+  async confirmOrder(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: ConfirmOrderDto,
+  ): Promise<ConfirmOrderResponseDto> {
     return this.ordersService.confirmOrder(id, body.items);
   }
   @UseGuards(JwtAuthGuard, PermissionGuard)
   @Permissions('order.update')
   @Get('batches/:variantId')
-  getBatches(@Param('variantId', ParseIntPipe) variantId: number) {
+  getBatches(@Param('variantId', ParseIntPipe) variantId: number): Promise<AvailableBatchDto[]> {
     return this.ordersService.getAvailableBatches(variantId);
   }
 }

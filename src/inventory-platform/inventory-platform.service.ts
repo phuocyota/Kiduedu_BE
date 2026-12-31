@@ -1,3 +1,4 @@
+import type { AvailableBatchDto } from 'src/orders/dto/order-response.dto';
 import {
   BadRequestException,
   ConflictException,
@@ -600,7 +601,7 @@ export class InventoryPlatformService implements OnModuleInit {
 
   // ============================================================ orders
   /** Batches available for a variant, in the legacy GET /orders/batches/:variantId shape. batch_id is a local slot id. */
-  async availableBatches(variantId: number) {
+  async availableBatches(variantId: number): Promise<AvailableBatchDto[]> {
     const balances = await this.client.list<{
       warehouseId: string;
       batchId: string | null;
@@ -614,7 +615,7 @@ export class InventoryPlatformService implements OnModuleInit {
     const whNames = new Map<number, string>(
       warehouses.map((w) => [Number(w.warehouse_id), w.warehouse_name]),
     );
-    const out: Record<string, unknown>[] = [];
+    const out: AvailableBatchDto[] = [];
     for (const r of rows) {
       const warehouseId = await this.links.warehouseLocalId(r.warehouseId);
       if (warehouseId == null) continue;

@@ -1,4 +1,5 @@
 import type { DataSource, EntityManager } from 'typeorm';
+import type { ShortageDto } from './dto/order-response.dto';
 
 type Db = Pick<DataSource | EntityManager, 'query'>;
 
@@ -41,7 +42,7 @@ export async function backorderDays(
 }
 
 /** Hàng còn thiếu của mọi đơn đang mở, gộp theo SKU để kho nhập một lần từ nhà cung cấp. */
-export function listShortages(db: Db): Promise<unknown[]> {
+export function listShortages(db: Db): Promise<ShortageDto[]> {
   return db.query(
     `SELECT d.variant_id AS "variantId", p.product_id AS "productId", p.product_name AS "productName",
             v.name AS "variantName", p.image, COALESCE(s.on_hand, 0) AS "onHand", d.needed,
