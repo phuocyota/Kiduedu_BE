@@ -1,9 +1,8 @@
-import { PickType } from '@nestjs/mapped-types';
+import { IntersectionType, PickType } from '@nestjs/mapped-types';
+import { BaseDto } from 'src/common/dto/base.dto';
 import type { CustomerType } from 'src/customers/entities/customer.entity';
 import { OrderItem } from '../entities/order-item.entity';
 import { Order } from '../entities/order.entity';
-
-const AUDIT = ['createdAt', 'updatedAt', 'createdBy', 'updatedBy'] as const;
 
 export class CheckoutCustomerDto {
   id: number;
@@ -15,23 +14,21 @@ export class CheckoutCustomerDto {
 }
 
 // prettier-ignore
-export class CheckoutOrderDto extends PickType(Order, [
-  'id', 'status', 'orderDate', 'userId', 'customerId', 'saleId', 'promotionId',
+export class CheckoutOrderDto extends IntersectionType(BaseDto, PickType(Order, [
+  'status', 'orderDate', 'userId', 'customerId', 'saleId', 'promotionId',
   'subtotal', 'discountAmount', 'totalAmount', 'paymentMethod', 'paymentStatus', 'transId', 'bankTransId',
   'recipientName', 'recipientPhone', 'fullAddress', 'ward', 'district', 'city',
   'shippingFeeEstimate', 'expectedDeliveryAt', 'backorderDays',
   'taxInformationId', 'invoiceBuyerType', 'invoiceName', 'invoiceTaxCode', 'invoiceAddress', 'invoiceEmail', 'invoiceBuyerName',
-  ...AUDIT,
-] as const) {
+] as const)) {
   /** Trùng id, giữ cho FE/Admin cũ. */
   orderId: number;
 }
 
 // prettier-ignore
-export class CheckoutOrderItemDto extends PickType(OrderItem, [
-  'id', 'orderId', 'variantId', 'quantity', 'pricePerUnit', 'discountAmount', 'totalAmount',
-  ...AUDIT,
-] as const) {
+export class CheckoutOrderItemDto extends IntersectionType(BaseDto, PickType(OrderItem, [
+  'orderId', 'variantId', 'quantity', 'pricePerUnit', 'discountAmount', 'totalAmount',
+] as const)) {
   /** Trùng id, giữ cho FE/Admin cũ. */
   orderItemId: number;
 }

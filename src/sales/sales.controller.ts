@@ -23,6 +23,18 @@ import {
   SalePageQueryDto,
   SaleProductQueryDto,
 } from './sales.dto';
+import type { PageDto } from 'src/common/dto/page.dto';
+import type {
+  SaleAssignmentDto,
+  SaleCheckoutResponseDto,
+  SaleCustomerDetailDto,
+  SaleCustomerDto,
+  SaleCustomerRowDto,
+  SaleKpiDto,
+  SaleListDto,
+  SaleOrderPageDto,
+  SaleProductDto,
+} from './sales-response.dto';
 import { SALE_ROLE, SalesService } from './sales.service';
 
 type AuthedRequest = { user?: AuthUser };
@@ -41,38 +53,50 @@ export class SalesMeController {
   constructor(private readonly sales: SalesService) {}
 
   @Get('kpi')
-  kpi(@Query() q: MonthQueryDto, @Req() req: AuthedRequest) {
+  kpi(@Query() q: MonthQueryDto, @Req() req: AuthedRequest): Promise<SaleKpiDto> {
     return this.sales.kpi(me(req), q.month);
   }
 
   @Get('customers')
-  customers(@Query() q: SalePageQueryDto, @Req() req: AuthedRequest) {
+  customers(
+    @Query() q: SalePageQueryDto,
+    @Req() req: AuthedRequest,
+  ): Promise<PageDto<SaleCustomerRowDto>> {
     return this.sales.customersOf(me(req), q);
   }
 
   @Post('customers')
-  addCustomer(@Body() dto: CreateSaleCustomerDto, @Req() req: AuthedRequest) {
+  addCustomer(
+    @Body() dto: CreateSaleCustomerDto,
+    @Req() req: AuthedRequest,
+  ): Promise<SaleCustomerDto> {
     return this.sales.addCustomer(me(req), dto);
   }
 
   @Get('customers/:customerId')
-  customer(@Param('customerId', ParseIntPipe) customerId: number, @Req() req: AuthedRequest) {
+  customer(
+    @Param('customerId', ParseIntPipe) customerId: number,
+    @Req() req: AuthedRequest,
+  ): Promise<SaleCustomerDetailDto> {
     return this.sales.customerDetail(me(req), customerId);
   }
 
   @Get('orders')
-  orders(@Query() q: SalePageQueryDto, @Req() req: AuthedRequest) {
+  orders(@Query() q: SalePageQueryDto, @Req() req: AuthedRequest): Promise<SaleOrderPageDto> {
     return this.sales.ordersOf(me(req), q);
   }
 
   /** Tạo đơn cho khách của mình (giá theo giá bán hiện hành). */
   @Post('orders')
-  createOrder(@Body() dto: CreateSaleOrderDto, @Req() req: AuthedRequest) {
+  createOrder(
+    @Body() dto: CreateSaleOrderDto,
+    @Req() req: AuthedRequest,
+  ): Promise<SaleCheckoutResponseDto> {
     return this.sales.createOrder(me(req), dto);
   }
 
   @Get('products')
-  products(@Query() q: SaleProductQueryDto) {
+  products(@Query() q: SaleProductQueryDto): Promise<PageDto<SaleProductDto>> {
     return this.sales.products(q);
   }
 }
@@ -85,17 +109,23 @@ export class SalesAdminController {
   constructor(private readonly sales: SalesService) {}
 
   @Get()
-  list(@Query() q: MonthQueryDto) {
+  list(@Query() q: MonthQueryDto): Promise<SaleListDto> {
     return this.sales.listSales(q.month);
   }
 
   @Get(':saleId/customers')
-  customers(@Param('saleId', ParseIntPipe) saleId: number, @Query() q: SalePageQueryDto) {
+  customers(
+    @Param('saleId', ParseIntPipe) saleId: number,
+    @Query() q: SalePageQueryDto,
+  ): Promise<PageDto<SaleCustomerRowDto>> {
     return this.sales.customersOf(saleId, q);
   }
 
   @Get(':saleId/orders')
-  orders(@Param('saleId', ParseIntPipe) saleId: number, @Query() q: SalePageQueryDto) {
+  orders(
+    @Param('saleId', ParseIntPipe) saleId: number,
+    @Query() q: SalePageQueryDto,
+  ): Promise<SaleOrderPageDto> {
     return this.sales.ordersOf(saleId, q);
   }
 
@@ -104,7 +134,7 @@ export class SalesAdminController {
     @Param('customerId', ParseIntPipe) customerId: number,
     @Body() dto: AssignSaleDto,
     @Req() req: AuthedRequest,
-  ) {
+  ): Promise<SaleAssignmentDto> {
     return this.sales.assign(customerId, dto.saleId ?? null, actorId(req.user));
   }
 }

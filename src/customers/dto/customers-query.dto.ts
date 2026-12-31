@@ -1,17 +1,9 @@
-import { Transform, Type } from 'class-transformer';
-import {
-  IsBoolean,
-  IsEnum,
-  IsInt,
-  IsOptional,
-  IsString,
-  Max,
-  MaxLength,
-  Min,
-} from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { PageQueryDto } from 'src/common/dto/page.dto';
 import { CustomerType } from '../entities/customer.entity';
 
-export class CustomersQueryDto {
+export class CustomersQueryDto extends PageQueryDto {
   @IsOptional()
   @IsString()
   @MaxLength(255)
@@ -33,16 +25,4 @@ export class CustomersQueryDto {
   @IsOptional()
   @IsBoolean()
   hasAccount?: boolean;
-
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(2_147_483_647)
-  page = 1;
-
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
-  limit = 20;
 }

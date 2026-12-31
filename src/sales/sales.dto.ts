@@ -1,4 +1,4 @@
-import { PickType } from '@nestjs/mapped-types';
+import { IntersectionType, PickType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import {
   IsInt,
@@ -13,6 +13,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { PageQueryDto } from 'src/common/dto/page.dto';
 import { CreateCustomerAddressDto } from 'src/customer-address/dto/customer-address.dto';
 import { CustomerType } from 'src/customers/entities/customer.entity';
 import { CheckoutDto } from 'src/orders/dto/checkout.dto';
@@ -25,22 +26,10 @@ export class MonthQueryDto {
   month?: string;
 }
 
-export class SalePageQueryDto extends MonthQueryDto {
+export class SalePageQueryDto extends IntersectionType(MonthQueryDto, PageQueryDto) {
   @IsOptional()
   @IsString()
   keyword?: string;
-
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100_000)
-  page = 1;
-
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
-  limit = 20;
 }
 
 /** Sale nhập khách mình giới thiệu. */
@@ -91,23 +80,14 @@ export class CreateSaleOrderDto extends PickType(CheckoutDto, [
   customerId: number;
 }
 
-export class SaleProductQueryDto {
+export class SaleProductQueryDto extends PageQueryDto {
   @IsOptional()
   @IsString()
   @MaxLength(100)
   keyword?: string;
 
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100_000)
-  page = 1;
-
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
   @Max(50)
-  limit = 20;
+  limit: number = 20;
 }
 
 /** Admin gán / bỏ sale giới thiệu cho khách. saleId = null: bỏ gán. */

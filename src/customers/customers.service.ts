@@ -8,67 +8,11 @@ import { DataSource, EntityManager } from 'typeorm';
 import { orderCode } from 'src/common/document-number/document-rules';
 import { normalizeVnPhone } from 'src/common/normalize-vn-phone';
 import { OrderStatus } from 'src/orders/order-status.enum';
-import type { Order } from 'src/orders/entities/order.entity';
 import { User } from 'src/users/entities/user.entity';
 import { Customer, CustomerSource, CustomerType } from './entities/customer.entity';
+import { toPage, type PageDto } from 'src/common/dto/page.dto';
+import type { CustomerDetailDto, CustomerSummaryDto } from './dto/customer-response.dto';
 import type { CustomersQueryDto } from './dto/customers-query.dto';
-
-export interface CustomerSummary {
-  customerId: number;
-  userId: number | null;
-  hasAccount: boolean;
-  username: string | null;
-  fullName: string;
-  email: string | null;
-  phoneNumber: string | null;
-  customerType: CustomerType;
-  /** Từ thông tin xuất hoá đơn mặc định (tax_information). */
-  companyName: string | null;
-  taxId: string | null;
-  emailVerified: boolean;
-  createdAt: string;
-  orderCount: number;
-  totalSpent: number;
-  lastOrderAt: string | null;
-}
-
-interface CustomerDetail extends CustomerSummary {
-  profileIndividual: { fullName: string; dateOfBirth: string | null } | null;
-  profileBusiness: {
-    companyName: string | null;
-    taxId: string | null;
-    email: string | null;
-  } | null;
-  taxInformation: {
-    id: number;
-    buyerType: string;
-    name: string;
-    taxCode: string | null;
-    address: string | null;
-    email: string | null;
-    buyerName: string | null;
-    isDefault: boolean;
-  }[];
-  addresses: {
-    addressId: number;
-    label: string | null;
-    fullName: string;
-    phoneNumber: string;
-    street: string;
-    ward: string;
-    district: string;
-    city: string;
-    isDefault: boolean;
-  }[];
-  recentOrders: {
-    id: number;
-    orderId: number;
-    status: string;
-    paymentStatus: Order['paymentStatus'];
-    totalAmount: number;
-    createdAt: string;
-  }[];
-}
 
 /** Thông tin khách nhận được lúc checkout / đăng ký. */
 export interface CustomerInput {
@@ -127,13 +71,13 @@ export class CustomersService {
     hasAccount,
     page,
     limit: requestedLimit,
-  }: CustomersQueryDto) {
+  }: CustomersQueryDto): Promise<PageDto<CustomerSummaryDto>> {
     const limit = Math.min(requestedLimit, 100);
     const search = keyword?.trim();
     const pattern = search ? `%${search.replace(/[\\%_]/g, '\\$&')}%` : null;
 
-    const [{ data, totalItems: count }] = await this.db.query<
-      { data: CustomerSummary[]; totalItems: string }[]
+    const [{ data, totalItems }] = await this.db.query<
+      { data: CustomerSummaryDto[]; totalItems: string }[]
     >(
       `WITH matched AS (
         SELECT ${CUSTOMER_COLUMNS}
@@ -184,16 +128,15 @@ export class CustomersService {
       ],
     );
 
-    const totalItems = Number(count);
-    return { data, meta: { totalItems, totalPages: Math.ceil(totalItems / limit), page, limit } };
+    return toPage(data, totalItems, { page, limit });
   }
 
-  async findOne(id: number) {
+  async findOne(id: number): Promise<CustomerDetailDto> {
     if (!Number.isInteger(id) || id < 1 || id > 2_147_483_647) {
       throw new NotFoundException('Khách hàng không tồn tại');
     }
 
-    const [row] = await this.db.query<{ detail: CustomerDetail }[]>(
+    const [row] = await this.db.query<{ detail: CustomerDetailDto }[]>(
       `SELECT row_to_json(detail) AS detail
       FROM (
         SELECT ${CUSTOMER_COLUMNS}, stats.*,

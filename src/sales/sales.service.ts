@@ -20,6 +20,20 @@ import type {
   SalePageQueryDto,
   SaleProductQueryDto,
 } from './sales.dto';
+import { toPage, type PageDto } from 'src/common/dto/page.dto';
+import type {
+  SaleAssignmentDto,
+  SaleCheckoutResponseDto,
+  SaleCustomerDetailDto,
+  SaleCustomerDto,
+  SaleCustomerRowDto,
+  SaleKpiDto,
+  SaleListDto,
+  SaleOrderDto,
+  SaleOrderPageDto,
+  SaleProductDto,
+  SaleRowDto,
+} from './sales-response.dto';
 
 export const SALE_ROLE = 'SALE';
 export const SALE_PAYMENT_METHODS: string[] = ['cod', 'vietqr'];
@@ -33,21 +47,6 @@ export function monthRange(month?: string) {
   const [y, m] = value.split('-').map(Number);
   const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
   return { month: value, from: `${value}-01 00:00:00+07`, to: `${next}-01 00:00:00+07` };
-}
-
-export interface SaleKpi {
-  month: string;
-  /** Khách được ghi nhận giới thiệu trong tháng. */
-  newCustomers: number;
-  /** Tổng khách sale đang giới thiệu (mọi thời điểm). */
-  totalCustomers: number;
-  /** Đơn trong tháng, không tính đơn huỷ. */
-  orders: number;
-  completedOrders: number;
-  /** Doanh thu đơn hoàn thành trong tháng. */
-  revenue: number;
-  /** Giá trị đơn chưa hoàn thành (chưa huỷ) trong tháng. */
-  pendingRevenue: number;
 }
 
 const KPI_SELECT = `
@@ -85,9 +84,9 @@ export class SalesService {
   }
 
   /** Chi tiết khách của sale: sổ địa chỉ, thông tin xuất hoá đơn, 10 đơn gần nhất do sale phụ trách. */
-  async customerDetail(saleId: number, customerId: number) {
+  async customerDetail(saleId: number, customerId: number): Promise<SaleCustomerDetailDto> {
     await this.assertOwnCustomer(saleId, customerId);
-    const [row] = await this.db.query<{ detail: Record<string, unknown> }[]>(
+    const [row] = await this.db.query<{ detail: SaleCustomerDetailDto }[]>(
       `SELECT json_build_object(
          'customerId', c.id, 'fullName', c.full_name, 'phone', c.phone, 'email', c.email,
          'customerType', c.customer_type, 'referredAt', cs.created_at,
@@ -115,15 +114,17 @@ export class SalesService {
        WHERE c.id = $1`,
       [customerId, saleId],
     );
-    const detail = row.detail as { recentOrders: { id: number }[] };
     return {
       ...row.detail,
-      recentOrders: detail.recentOrders.map((o) => ({ ...o, code: orderCode(o.id) })),
+      recentOrders: row.detail.recentOrders.map((o) => ({ ...o, code: orderCode(o.id) })),
     };
   }
 
   /** Sale tạo đơn cho khách của mình. */
-  async createOrder(saleId: number, { customerId, ...dto }: CreateSaleOrderDto) {
+  async createOrder(
+    saleId: number,
+    { customerId, ...dto }: CreateSaleOrderDto,
+  ): Promise<SaleCheckoutResponseDto> {
     // Đơn sale tạo: khách trả khi nhận hàng hoặc chuyển khoản; ví / cổng online cần khách tự thao tác.
     if (!SALE_PAYMENT_METHODS.includes(dto.paymentMethod)) {
       throw new BadRequestException('Đơn do sale tạo chỉ hỗ trợ COD hoặc chuyển khoản (VietQR)');
@@ -134,10 +135,12 @@ export class SalesService {
   }
 
   /** Danh mục để sale chọn khi tạo đơn: SKU đang bán, giá bán hiện hành, tồn kho. */
-  async products({ keyword, page, limit }: SaleProductQueryDto) {
+  async products({ keyword, page, limit }: SaleProductQueryDto): Promise<PageDto<SaleProductDto>> {
     const search = keyword?.trim();
     const pattern = search ? `%${search.replace(/[\\%_]/g, '\\$&')}%` : null;
-    const [{ data, totalItems }] = await this.db.query<{ data: unknown[]; totalItems: string }[]>(
+    const [{ data, totalItems }] = await this.db.query<
+      { data: SaleProductDto[]; totalItems: string }[]
+    >(
       `WITH matched AS (
          SELECT d.product_detail_id AS "variantId", d.name AS "variantName", d.barcode,
            p.product_id AS "productId", p.product_name AS "productName", p.image
@@ -165,15 +168,14 @@ export class SalesService {
          ) x), '[]'::json) AS data`,
       [pattern, limit, (page - 1) * limit],
     );
-    const total = Number(totalItems);
-    return { data, meta: { totalItems: total, totalPages: Math.ceil(total / limit), page, limit } };
+    return toPage(data, totalItems, { page, limit });
   }
 
   /* ================= SALE (của chính mình) ================= */
 
-  async kpi(saleId: number, month?: string): Promise<SaleKpi> {
+  async kpi(saleId: number, month?: string): Promise<SaleKpiDto> {
     const r = monthRange(month);
-    const [row] = await this.db.query<Omit<SaleKpi, 'month'>[]>(
+    const [row] = await this.db.query<Omit<SaleKpiDto, 'month'>[]>(
       `SELECT ${KPI_SELECT}
        FROM (SELECT $1::int AS sale_id) s
        ${KPI_ORDERS_JOIN}
@@ -184,10 +186,15 @@ export class SalesService {
   }
 
   /** Khách sale đã giới thiệu, kèm số đơn / doanh thu (đơn hoàn thành) mọi thời điểm. */
-  async customersOf(saleId: number, { keyword, page, limit }: SalePageQueryDto) {
+  async customersOf(
+    saleId: number,
+    { keyword, page, limit }: SalePageQueryDto,
+  ): Promise<PageDto<SaleCustomerRowDto>> {
     const search = keyword?.trim();
     const pattern = search ? `%${search.replace(/[\\%_]/g, '\\$&')}%` : null;
-    const [{ data, totalItems }] = await this.db.query<{ data: unknown[]; totalItems: string }[]>(
+    const [{ data, totalItems }] = await this.db.query<
+      { data: SaleCustomerRowDto[]; totalItems: string }[]
+    >(
       `WITH matched AS (
          SELECT c.id AS "customerId", c.full_name AS "fullName", c.phone, c.email,
            cs.created_at AS "referredAt"
@@ -211,17 +218,19 @@ export class SalesService {
          ) x), '[]'::json) AS data`,
       [saleId, pattern, limit, (page - 1) * limit, OrderStatus.Cancelled, OrderStatus.Completed],
     );
-    const total = Number(totalItems);
-    return { data, meta: { totalItems: total, totalPages: Math.ceil(total / limit), page, limit } };
+    return toPage(data, totalItems, { page, limit });
   }
 
   /** Đơn sale phụ trách (orders.sale_id) trong tháng. */
-  async ordersOf(saleId: number, { month, keyword, page, limit }: SalePageQueryDto) {
+  async ordersOf(
+    saleId: number,
+    { month, keyword, page, limit }: SalePageQueryDto,
+  ): Promise<SaleOrderPageDto> {
     const r = monthRange(month);
     const search = keyword?.trim();
     const pattern = search ? `%${search.replace(/[\\%_]/g, '\\$&')}%` : null;
     const [{ data, totalItems }] = await this.db.query<
-      { data: { id: number }[] | null; totalItems: string }[]
+      { data: SaleOrderDto[] | null; totalItems: string }[]
     >(
       `WITH matched AS (
          SELECT o.id, o.order_date AS "orderDate", o.status, o.payment_status AS "paymentStatus",
@@ -238,12 +247,8 @@ export class SalesService {
          ) x) AS data`,
       [saleId, r.from, r.to, pattern, limit, (page - 1) * limit],
     );
-    const total = Number(totalItems);
-    return {
-      month: r.month,
-      data: (data ?? []).map((o) => ({ ...o, code: orderCode(o.id) })),
-      meta: { totalItems: total, totalPages: Math.ceil(total / limit), page, limit },
-    };
+    const orders = (data ?? []).map((o) => ({ ...o, code: orderCode(o.id) }));
+    return { month: r.month, ...toPage(orders, totalItems, { page, limit }) };
   }
 
   /**
@@ -252,7 +257,7 @@ export class SalesService {
    * - SĐT đã có: chỉ nhận được khi khách chưa thuộc sale nào và chưa từng đặt đơn
    *   (khách cũ đã mua không tính là khách sale kéo về).
    */
-  async addCustomer(saleId: number, dto: CreateSaleCustomerDto) {
+  async addCustomer(saleId: number, dto: CreateSaleCustomerDto): Promise<SaleCustomerDto> {
     const phone = this.customers.requirePhone(dto.phone);
     return this.db.transaction(async (m) => {
       const existing = await this.customers.findByPhone(m, phone);
@@ -305,9 +310,9 @@ export class SalesService {
   /* ================= ADMIN ================= */
 
   /** Danh sách tài khoản sale + KPI tháng. */
-  async listSales(month?: string) {
+  async listSales(month?: string): Promise<SaleListDto> {
     const r = monthRange(month);
-    const data = await this.db.query(
+    const data = await this.db.query<SaleRowDto[]>(
       `SELECT u.user_id AS "saleId", u.username, u.email, u.phone_number AS phone,
          ${KPI_SELECT}
        FROM users u
@@ -323,7 +328,11 @@ export class SalesService {
   }
 
   /** Gán khách cho sale (ghi đè sale cũ) hoặc bỏ gán. Không đổi sale_id của các đơn đã tạo. */
-  async assign(customerId: number, saleId: number | null, adminId: number | null) {
+  async assign(
+    customerId: number,
+    saleId: number | null,
+    adminId: number | null,
+  ): Promise<SaleAssignmentDto> {
     return this.db.transaction(async (m) => {
       const customer = await m.getRepository(Customer).findOneBy({ id: customerId });
       if (!customer) throw new NotFoundException('Khách hàng không tồn tại');

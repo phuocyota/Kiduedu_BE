@@ -2,6 +2,8 @@ import { Controller, Get, Param, ParseIntPipe, Query, UseGuards } from '@nestjs/
 import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 import { PermissionGuard } from 'src/auth/permission.guard';
 import { Permissions } from 'src/auth/permissions.decorator';
+import type { PageDto } from 'src/common/dto/page.dto';
+import type { CustomerDetailDto, CustomerSummaryDto } from './dto/customer-response.dto';
 import { CustomersQueryDto } from './dto/customers-query.dto';
 import { CustomersService } from './customers.service';
 
@@ -12,13 +14,13 @@ export class CustomersController {
 
   @Get()
   @Permissions('user.read')
-  list(@Query() query: CustomersQueryDto) {
+  list(@Query() query: CustomersQueryDto): Promise<PageDto<CustomerSummaryDto>> {
     return this.customers.list(query);
   }
 
   @Get(':id')
   @Permissions('user.read')
-  findOne(@Param('id', ParseIntPipe) id: number) {
+  findOne(@Param('id', ParseIntPipe) id: number): Promise<CustomerDetailDto> {
     return this.customers.findOne(id);
   }
 }

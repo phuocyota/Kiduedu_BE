@@ -37,11 +37,11 @@ import type { Request } from 'express';
 import { GetOrdersQueryDto } from './dto/get-orders-query.dto';
 import { OrderRangeQueryDto } from './dto/order-range-query.dto';
 import { ConfirmOrderDto } from './dto/confirm-order.dto';
+import type { MessageDto } from 'src/common/dto/message.dto';
 import type { CheckoutResponseDto } from './dto/checkout-response.dto';
 import type {
   AvailableBatchDto,
   ConfirmOrderResponseDto,
-  MessageDto,
   OrderDetailDto,
   OrderListResponseDto,
   OrderOverviewDto,

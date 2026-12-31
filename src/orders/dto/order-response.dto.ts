@@ -1,4 +1,6 @@
 import { PickType } from '@nestjs/mapped-types';
+import { MessageDto } from 'src/common/dto/message.dto';
+import { PageDto } from 'src/common/dto/page.dto';
 import type { Customer } from 'src/customers/entities/customer.entity';
 import type { Promotion } from 'src/promotions/entities/promotion.entity';
 import type { ProductVariant } from 'src/products/entities/product-variant.entity';
@@ -121,10 +123,8 @@ export class OrderListItemDto extends PickType(Order, [
   items: OrderListItemLineDto[];
 }
 
-export class OrderListResponseDto {
+export class OrderListResponseDto extends PageDto<OrderListItemDto> {
   success: boolean;
-  data: OrderListItemDto[];
-  meta: { totalItems: number; totalPages: number; page: number; limit: number };
 }
 
 // ====== Chi tiết đơn ======
@@ -185,10 +185,6 @@ export class OrderPaymentStatusDto {
 }
 
 // ====== Thao tác ======
-
-export class MessageDto {
-  message: string;
-}
 
 export class ConfirmOrderResponseDto extends MessageDto {
   /** Phiếu xuất kho; không có khi dùng Inventory Platform (kho trừ lúc giao hàng). */

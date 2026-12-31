@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, EntityManager } from 'typeorm';
 
 import { Order, legacyShippingAddress } from './entities/order.entity';
+import { toPage } from 'src/common/dto/page.dto';
 import type { ConfirmOrderItemDto } from './dto/confirm-order.dto';
 import type {
   AvailableBatchDto,
@@ -444,16 +445,7 @@ export class OrdersService {
       })),
     }));
 
-    return {
-      success: true,
-      data: mapped,
-      meta: {
-        totalItems: total,
-        totalPages: Math.ceil(total / limit),
-        page,
-        limit,
-      },
-    };
+    return { success: true, ...toPage(mapped, total, { page, limit }) };
   }
   async findOne(id: number): Promise<Order> {
     const order = await this.ordersRepo.findOne({

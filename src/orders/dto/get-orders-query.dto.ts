@@ -1,9 +1,8 @@
-import { IsString, IsInt, IsNumber, IsOptional, Min, Max, IsDateString } from 'class-validator';
+import { IsString, IsNumber, IsOptional, Min, IsDateString } from 'class-validator';
 import { Type } from 'class-transformer';
+import { PageQueryDto } from 'src/common/dto/page.dto';
 
-export class GetOrdersQueryDto {
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page: number = 1;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit: number = 20;
+export class GetOrdersQueryDto extends PageQueryDto {
   @IsOptional() @IsString() status?: string;
   @IsOptional() @IsString() payment_status?: string;
   @IsOptional() @IsDateString() from_date?: string;
