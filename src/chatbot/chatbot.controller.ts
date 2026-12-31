@@ -1,4 +1,18 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, ParseIntPipe } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Param,
+  Body,
+  ParseIntPipe,
+  UseGuards,
+  applyDecorators,
+} from '@nestjs/common';
+import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
+import { PermissionGuard } from 'src/auth/permission.guard';
+import { Permissions } from 'src/auth/permissions.decorator';
 import { ChatbotService } from './chatbot.service';
 import { CreateNodeDto } from './dto/create-node.dto';
 import { UpdateNodeDto } from './dto/update-node.dto';
@@ -6,6 +20,10 @@ import { CreateOptionDto } from './dto/create-option.dto';
 import { UpdateOptionDto } from './dto/update-option.dto';
 import { ChatbotMenuDto } from './dto/chatbot-menu.dto';
 
+const CanEdit = () =>
+  applyDecorators(UseGuards(JwtAuthGuard, PermissionGuard), Permissions('chatbot.create'));
+
+/** Đọc công khai (chatbot trên web); thêm / sửa / xoá cần quyền chatbot.create. */
 @Controller('chatbot')
 export class ChatbotController {
   constructor(private readonly chatbotService: ChatbotService) {}
@@ -22,16 +40,19 @@ export class ChatbotController {
     return this.chatbotService.findNodeByKey(key);
   }
 
+  @CanEdit()
   @Post('nodes')
   createNode(@Body() dto: CreateNodeDto) {
     return this.chatbotService.createNode(dto);
   }
 
+  @CanEdit()
   @Put('nodes/:id')
   updateNode(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateNodeDto) {
     return this.chatbotService.updateNode(id, dto);
   }
 
+  @CanEdit()
   @Delete('nodes/:id')
   deleteNode(@Param('id', ParseIntPipe) id: number) {
     return this.chatbotService.deleteNode(id);
@@ -39,11 +60,13 @@ export class ChatbotController {
 
   /* ================= OPTION ================= */
 
+  @CanEdit()
   @Post('options')
   createOption(@Body() dto: CreateOptionDto) {
     return this.chatbotService.createOption(dto);
   }
 
+  @CanEdit()
   @Put('options/:id')
   updateOption(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateOptionDto) {
     return this.chatbotService.updateOption(id, dto);
@@ -66,6 +89,7 @@ export class ChatbotController {
     };
   }
 
+  @CanEdit()
   @Delete('options/:id')
   deleteOption(@Param('id', ParseIntPipe) id: number) {
     return this.chatbotService.deleteOption(id);
