@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { DataSource, EntityManager, In } from 'typeorm';
 import {
   CustomerAddressService,
+  toShippingSnapshot,
   type OrderShippingSnapshot,
 } from 'src/customer-address/customer-address.service';
 import { CustomersService } from 'src/customers/customers.service';
@@ -14,6 +15,7 @@ import { allocateDiscount, computeDiscount, PromotionLine } from 'src/promotions
 import { loadAncestorIds } from 'src/categories/category-tree';
 import { maskName } from 'src/common/mask-name';
 import { CheckoutDto } from './dto/checkout.dto';
+import type { CheckoutResponseDto } from './dto/checkout-response.dto';
 import { Order } from './entities/order.entity';
 import { CustomerSale } from 'src/customers/entities/customer-sale.entity';
 import { OrderItem } from './entities/order-item.entity';
@@ -58,21 +60,29 @@ export class CheckoutService {
     dto: CheckoutDto,
     accountUserId?: number,
     { allowCustomPrice = false }: { allowCustomPrice?: boolean } = {},
-  ) {
+  ): Promise<CheckoutResponseDto> {
     if (!Array.isArray(dto.items) || dto.items.length === 0) {
       throw new BadRequestException('Đơn hàng phải có ít nhất 1 sản phẩm');
     }
     await this.paymentMethods.assertEnabled(dto.paymentMethod);
     if (!allowCustomPrice) dto = withoutClientPrices(dto);
 
+    const isGuest = accountUserId === undefined && !allowCustomPrice;
+    if (isGuest && dto.invoice?.taxInformationId !== undefined) {
+      throw new BadRequestException('Vui lòng đăng nhập để dùng thông tin xuất hoá đơn đã lưu');
+    }
+
     const result = await this.db.transaction(async (m) => {
       const customer = await this.resolveCustomer(m, dto, accountUserId, allowCustomPrice);
-      const shippingAddress = await this.addresses.resolveOrderAddress(
-        m,
-        customer.id,
-        dto.customerAddressId === undefined ? dto.address : undefined,
-        dto.customerAddressId,
-      );
+      // Không đăng nhập: địa chỉ chỉ nằm trên đơn (trình duyệt của khách tự nhớ), không lưu vào sổ.
+      const shippingAddress = isGuest
+        ? toShippingSnapshot(dto.address!)
+        : await this.addresses.resolveOrderAddress(
+            m,
+            customer.id,
+            dto.customerAddressId === undefined ? dto.address : undefined,
+            dto.customerAddressId,
+          );
       const legacy = legacyInvoice(dto);
       const invoice = await this.taxInformation.resolveForOrder(
         m,
@@ -93,8 +103,8 @@ export class CheckoutService {
     });
 
     const response = await this.finish(result);
-    if (accountUserId !== undefined || allowCustomPrice) return response;
-    // Người đặt không đăng nhập: tên trong hồ sơ cũ có thể không phải của họ → che như /customers/lookup.
+    if (!isGuest) return response;
+    // Người đặt không đăng nhập: tên trong hồ sơ cũ có thể không phải của họ → che.
     const fullName = maskName(response.customer.fullName);
     return { ...response, customer: { ...response.customer, fullName } };
   }
@@ -103,7 +113,11 @@ export class CheckoutService {
    * Sale tạo đơn cho khách của mình (đã kiểm tra quyền ở SalesService). Giá luôn lấy giá bán hiện hành,
    * không nhận pricePerUnit từ sale. Đơn được gắn sale_id qua customer_sale như checkout thường.
    */
-  async checkoutBySale(saleId: number, customerId: number, dto: CheckoutDto) {
+  async checkoutBySale(
+    saleId: number,
+    customerId: number,
+    dto: CheckoutDto,
+  ): Promise<CheckoutResponseDto> {
     if (!Array.isArray(dto.items) || dto.items.length === 0) {
       throw new BadRequestException('Đơn hàng phải có ít nhất 1 sản phẩm');
     }
@@ -148,7 +162,7 @@ export class CheckoutService {
     customer: Customer;
     order: Order;
     items: OrderItem[];
-  }) {
+  }): Promise<CheckoutResponseDto> {
     if (customer.email) {
       await this.emails
         .addOrderSuccessNotifyJob({
@@ -208,15 +222,11 @@ export class CheckoutService {
     }
 
     if (dto.customerAddressId !== undefined) {
-      // Chọn lại địa chỉ cũ: chỉ hồ sơ vãng lai đúng SĐT mới dùng được địa chỉ trong sổ của nó.
-      const phone = this.customers.requirePhone(dto.guestPhone);
-      const customer = await this.customers.findGuestByPhone(m, phone);
-      if (!customer) throw new BadRequestException('Địa chỉ giao hàng không hợp lệ');
-      return customer;
+      throw new BadRequestException('Vui lòng đăng nhập để dùng địa chỉ đã lưu');
     }
 
     if (!dto.address) throw new BadRequestException('Vui lòng nhập địa chỉ giao hàng');
-    const phone = this.customers.requirePhone(dto.guestPhone ?? dto.address.phone_number);
+    const phone = this.customers.requirePhone(dto.address.phone_number);
     const input = { ...profile, phone, source: 'guest' as const };
     return byAdmin
       ? this.customers.findOrCreateByPhone(m, input)

@@ -4,14 +4,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource, EntityManager, IsNull } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { orderCode } from 'src/common/document-number/document-rules';
-import { maskName } from 'src/common/mask-name';
 import { normalizeVnPhone } from 'src/common/normalize-vn-phone';
 import { OrderStatus } from 'src/orders/order-status.enum';
 import type { Order } from 'src/orders/entities/order.entity';
 import { User } from 'src/users/entities/user.entity';
-import { CustomerAddress } from 'src/customer-address/entities/customer-address.entity';
 import { Customer, CustomerSource, CustomerType } from './entities/customer.entity';
 import type { CustomersQueryDto } from './dto/customers-query.dto';
 
@@ -253,37 +251,6 @@ export class CustomersService {
     };
   }
 
-  /* ================= PUBLIC LOOKUP (checkout không đăng nhập) ================= */
-
-  /**
-   * Tra cứu theo SĐT để hỏi "Có phải bạn là …?". Chỉ trả dữ liệu đã che; SĐT đã có tài khoản thì
-   * không trả địa chỉ (khách đăng nhập để dùng sổ địa chỉ).
-   */
-  async lookup(phone: string) {
-    const customer = await this.db.getRepository(Customer).findOneBy({ phone });
-    if (!customer) return { exists: false as const };
-
-    const displayName = maskName(customer.fullName);
-    if (customer.userId !== null) return { exists: true as const, hasAccount: true, displayName };
-
-    const addresses = await this.db.getRepository(CustomerAddress).find({
-      where: { customerId: customer.id },
-      order: { isDefault: 'DESC', createdAt: 'DESC', id: 'DESC' },
-    });
-    return {
-      exists: true as const,
-      hasAccount: false,
-      displayName,
-      addresses: addresses.map((a) => ({
-        id: a.id,
-        label: a.label,
-        recipientName: maskName(a.fullName),
-        area: [a.ward, a.district, a.city].filter(Boolean).join(', '),
-        isDefault: a.isDefault,
-      })),
-    };
-  }
-
   /* ================= DOMAIN (dùng trong transaction của checkout / đăng ký) ================= */
 
   /** Khoá theo SĐT để hai đơn đồng thời cùng SĐT không tạo hai hồ sơ. */
@@ -340,7 +307,7 @@ export class CustomersService {
   /**
    * Hồ sơ cho người đặt không đăng nhập. SĐT chưa được xác minh nên nếu nó thuộc một tài khoản thì
    * không dùng hồ sơ đó (đơn, sổ địa chỉ, email là của chủ tài khoản) mà tạo hồ sơ vãng lai riêng,
-   * để trống phone vì phone là duy nhất; SĐT người đặt nhập vẫn nằm trên đơn và sổ địa chỉ.
+   * để trống phone vì phone là duy nhất; SĐT người đặt nhập vẫn nằm trên đơn.
    */
   async findOrCreateGuest(m: EntityManager, input: CustomerInput): Promise<Customer> {
     await this.lockPhone(m, input.phone);
@@ -423,10 +390,5 @@ export class CustomersService {
         updatedBy: input.userId,
       }),
     );
-  }
-
-  /** Hồ sơ vãng lai (chưa có tài khoản) có SĐT này. */
-  async findGuestByPhone(m: EntityManager, phone: string) {
-    return m.getRepository(Customer).findOneBy({ phone, userId: IsNull() });
   }
 }

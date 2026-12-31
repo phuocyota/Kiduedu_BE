@@ -54,8 +54,8 @@ export class AddressDto {
 /**
  * Dữ liệu đặt hàng (POST /orders, POST /users/register-individual|register-business|register).
  * - Đã đăng nhập: đơn thuộc hồ sơ của tài khoản; dùng customerAddressId hoặc address.
- * - Không đăng nhập: khách được nhận diện bằng SĐT (guestPhone, mặc định là SĐT của address);
- *   chọn lại địa chỉ cũ bằng customerAddressId + guestPhone (xem POST /customers/lookup).
+ * - Không đăng nhập: bắt buộc gửi address; khách được nhận diện bằng SĐT của address. Địa chỉ chỉ lưu
+ *   trên đơn, không dùng được customerAddressId.
  */
 export class CheckoutDto {
   @IsOptional()
@@ -92,11 +92,6 @@ export class CheckoutDto {
   @IsOptional()
   @IsString()
   businessEmail?: string;
-
-  /** SĐT nhận diện khách không đăng nhập; mặc định lấy address.phone_number. */
-  @IsOptional()
-  @IsString()
-  guestPhone?: string;
 
   @IsOptional()
   @ValidateNested()

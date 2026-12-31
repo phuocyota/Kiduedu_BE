@@ -12,7 +12,6 @@ import type { DataSource, EntityManager } from 'typeorm';
 import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 import { PermissionGuard } from 'src/auth/permission.guard';
 import { OrderStatus } from 'src/orders/order-status.enum';
-import { CustomerAddress } from 'src/customer-address/entities/customer-address.entity';
 import { CustomersQueryDto } from './dto/customers-query.dto';
 import { CustomersController } from './customers.controller';
 import { CustomersService } from './customers.service';
@@ -98,10 +97,9 @@ describe('CustomersService (admin queries)', () => {
 });
 
 describe('CustomersService (domain)', () => {
-  const setup = (initial: Partial<Customer>[] = [], addresses: Partial<CustomerAddress>[] = []) => {
+  const setup = (initial: Partial<Customer>[] = []) => {
     const customers = customerRepo(initial);
-    const addressRepo = { find: jest.fn(async () => addresses) };
-    const getRepository = (entity: unknown) => (entity === Customer ? customers : addressRepo);
+    const getRepository = () => customers;
     const manager = {
       getRepository,
       query: jest.fn(async () => []),
@@ -190,50 +188,6 @@ describe('CustomersService (domain)', () => {
     await expect(
       service.attachAccount(manager, { userId: 9, phone: '0912345678', fullName: 'An' }),
     ).rejects.toBeInstanceOf(ConflictException);
-  });
-
-  it('looks up a guest with masked name and masked addresses only', async () => {
-    const { service } = setup(
-      [{ phone: '0912345678', fullName: 'Nguyễn Văn An' }],
-      [
-        Object.assign(new CustomerAddress(), {
-          id: 4,
-          label: 'Nhà',
-          fullName: 'Trần Thị Bình',
-          street: '12 Nguyễn Huệ',
-          ward: 'Bến Nghé',
-          district: 'Quận 1',
-          city: 'TP HCM',
-          isDefault: true,
-        }),
-      ],
-    );
-    const result = await service.lookup('0912345678');
-    expect(result).toEqual({
-      exists: true,
-      hasAccount: false,
-      displayName: 'Ng***n A',
-      addresses: [
-        {
-          id: 4,
-          label: 'Nhà',
-          recipientName: 'T***n B',
-          area: 'Bến Nghé, Quận 1, TP HCM',
-          isDefault: true,
-        },
-      ],
-    });
-    expect(JSON.stringify(result)).not.toContain('Nguyễn Huệ');
-  });
-
-  it('does not reveal addresses of a phone that has an account', async () => {
-    const { service } = setup([{ phone: '0912345678', fullName: 'Nguyễn An', userId: 3 }]);
-    await expect(service.lookup('0912345678')).resolves.toEqual({
-      exists: true,
-      hasAccount: true,
-      displayName: 'Ng***n A',
-    });
-    await expect(service.lookup('0987654321')).resolves.toEqual({ exists: false });
   });
 });
 

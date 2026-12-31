@@ -90,7 +90,6 @@ describe('CheckoutService', () => {
     }),
     findOrCreateByPhone: jest.fn(async () => guest),
     findOrCreateGuest: jest.fn(async () => guest),
-    findGuestByPhone: jest.fn(async () => guest),
     forUser: jest.fn(async () =>
       Object.assign(new Customer(), { id: 9, userId: 4, phone: '0900000000', email: 'a@b.c' }),
     ),
@@ -140,7 +139,8 @@ describe('CheckoutService', () => {
       manager,
       expect.objectContaining({ phone: '0912345678', fullName: 'Nguyễn An', source: 'guest' }),
     );
-    expect(addresses.resolveOrderAddress).toHaveBeenCalledWith(manager, 5, address, undefined);
+    // Địa chỉ của khách không đăng nhập chỉ nằm trên đơn, không vào sổ địa chỉ.
+    expect(addresses.resolveOrderAddress).not.toHaveBeenCalled();
     expect(repos.orders.create).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: null,
@@ -188,20 +188,12 @@ describe('CheckoutService', () => {
     );
   });
 
-  it('lets a guest reuse a saved address only with the matching phone', async () => {
-    await service.checkout(
-      dto({ customerAddressId: 3, guestPhone: '0912345678', address: undefined }),
+  it('requires login to use a saved address or saved invoice details', async () => {
+    await expect(service.checkout(dto({ customerAddressId: 3 }))).rejects.toThrow('đăng nhập');
+    await expect(service.checkout(dto({ invoice: { taxInformationId: 4 } }))).rejects.toThrow(
+      'đăng nhập',
     );
-    expect(customers.findGuestByPhone).toHaveBeenCalledWith(manager, '0912345678');
-    expect(addresses.resolveOrderAddress).toHaveBeenCalledWith(manager, 5, undefined, 3);
-
-    customers.findGuestByPhone.mockResolvedValueOnce(null as never);
-    await expect(
-      service.checkout(dto({ customerAddressId: 3, guestPhone: '0987654321', address: undefined })),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    await expect(
-      service.checkout(dto({ customerAddressId: 3, address: undefined })),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(repos.orders.save).not.toHaveBeenCalled();
   });
 
   it('rejects a guest order without a valid phone', async () => {
